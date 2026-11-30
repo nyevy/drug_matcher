@@ -67,6 +67,7 @@
     <button data-t="check" class="on">Check a patient</button>
     <button data-t="pairs">Find drug pairs</button>
     <button data-t="list">Sorted drug list</button>
+    <button data-t="alts">Cheaper alternatives</button>
     <button data-t="bench">Hash table test</button>
   </nav>
 
@@ -145,6 +146,25 @@
     <tbody id="drugRows"></tbody></table>
   </section>
 
+  <section id="alts">
+    <h2>Find a cheaper alternative</h2>
+    <p class="hint">Pick a drug to replace and a medication list. We look for a lower monthly cost drug in the same class that does not interact with the other meds.</p>
+    <details class="how-box">
+      <summary>How it works</summary>
+      <p><strong>Input:</strong> A target drug and a patient list of <em>k</em> other medications.</p>
+      <p><strong>Output:</strong> Same class drugs with a lower monthly cost and no known interaction with the other meds, cheapest first.</p>
+      <p><strong>Algorithm:</strong> Walks the cost BST in order until it reaches the target cost. Each cheaper same class candidate is checked against the other meds with expected <em>O(1)</em> hash lookups.</p>
+      <p><strong>Time complexity:</strong> Expected <em>O(n + ck)</em>, where <em>n</em> is the catalog size and <em>c</em> is the number of cheaper same class candidates. The tree walk already returns candidates in cost order, so no extra sort is needed.</p>
+    </details>
+    <div class="row">
+      <div><label for="altPatient">Sample patient</label><select id="altPatient"></select></div>
+      <div><label for="altTarget">Replace this drug</label><select id="altTarget"></select></div>
+      <button class="go" id="runAlt">Find cheaper options</button>
+    </div>
+    <div class="chips" id="altChips"></div>
+    <div class="res" id="altOut"></div>
+  </section>
+
   <section id="bench">
     <h2>Collision methods compared</h2>
     <p class="hint">Same 1009-slot table filled to different load factors. Avg probes is slots checked per successful lookup.</p>
@@ -163,7 +183,7 @@
 
 <script>
 let allDrugs = [];
-let checkSel = new Set(), pairSel = new Set();
+let checkSel = new Set(), pairSel = new Set(), altSel = new Set();
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -193,6 +213,7 @@ function drawChips(box, sel) {
       sel.has(d.name) ? sel.delete(d.name) : sel.add(d.name);
       drawChips(box, sel);
       if (box === $("pairChips")) updateSumHint();
+      if (box === $("altChips")) fillAltTargets();
     };
     box.appendChild(c);
   });
@@ -222,15 +243,27 @@ async function loadDrugs() {
      <button data-d="${esc(d.name)}">delete</button></td></tr>`).join("");
   drawChips($("checkChips"), checkSel);
   drawChips($("pairChips"), pairSel);
+  drawChips($("altChips"), altSel);
+  fillAltTargets();
   updateSumHint();
+}
+
+function fillAltTargets() {
+  const names = altSel.size ? [...altSel] : allDrugs.map(d => d.name);
+  const cur = $("altTarget").value;
+  $("altTarget").innerHTML = names.map(n => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
 }
 
 async function init() {
   const pts = await api("/api/patients");
-  $("patient").innerHTML = Object.keys(pts).map(p => `<option>${esc(p)}</option>`).join("");
+  const opts = Object.keys(pts).map(p => `<option>${esc(p)}</option>`).join("");
+  $("patient").innerHTML = opts;
+  $("altPatient").innerHTML = opts;
   $("patient").onchange = () => { checkSel = new Set(pts[$("patient").value]); drawChips($("checkChips"), checkSel); };
+  $("altPatient").onchange = () => { altSel = new Set(pts[$("altPatient").value]); drawChips($("altChips"), altSel); fillAltTargets(); };
   await loadDrugs();
   $("patient").onchange();
+  $("altPatient").onchange();
   $("field").onchange = updateSumHint;
 }
 
@@ -308,6 +341,27 @@ $("addDrug").onclick = async () => {
   const r = await post("/api/drug", {name: $("nName").value, dose: $("nDose").value, cost: $("nCost").value});
   $("listMsg").textContent = r.error ? r.error : "added " + r.name;
   if (!r.error) { $("nName").value = $("nDose").value = $("nCost").value = ""; loadDrugs(); }
+};
+
+$("runAlt").onclick = async () => {
+  const drug = $("altTarget").value;
+  if (!drug) { $("altOut").innerHTML = '<p class="msg">Pick a drug to replace.</p>'; return; }
+  const r = await post("/api/alternatives", {drug, meds: [...altSel]});
+  if (r.error) {
+    $("altOut").innerHTML = `<div class="item major"><span class="sev major">Error:</span> ${esc(r.error)}</div>`;
+    return;
+  }
+  let html = `<p class="msg">${esc(r.target.name)} is a ${esc(r.target.class)} at $${r.target.cost} a month. ${r.checked} cheaper same class candidate(s) checked.</p>`;
+  if (r.unknown && r.unknown.length) {
+    html += `<div class="item moderate"><span class="sev moderate">Not in the catalog:</span> ${r.unknown.map(esc).join(", ")}</div>`;
+  }
+  if (!r.alternatives.length) {
+    html += '<div class="item none"><span class="sev none">No cheaper safe alternative</span> in this class for the current list.</div>';
+  }
+  r.alternatives.forEach(a => {
+    html += `<div class="item none"><span class="sev none">${esc(a.name)}</span> $${a.cost} a month, saves $${a.savings} vs ${esc(r.target.name)} (${esc(a.class)}, ${a.dose} mg)</div>`;
+  });
+  $("altOut").innerHTML = html;
 };
 
 $("runBench").onclick = async () => {

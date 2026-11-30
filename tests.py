@@ -1,7 +1,8 @@
 # unit tests for core algorithms: 2-sum, hash table, bst, and interactions
 # run with: python tests.py
 
-from app import two_sum, check_meds, pair_key
+from app import two_sum, check_meds, pair_key, drug_table, interaction_table, trees
+from alternatives import find_alternatives
 from hash_table import HashTable
 import bst
 
@@ -243,6 +244,44 @@ def test_interaction_symmetry():
     assert res_ab[0]["note"] == res_ba[0]["note"]
 
 
+
+# 13. cheaper alternatives: a lower cost same class drug that is safe with the other meds
+def test_alternatives_found():
+    #atorvastatin (statin, 15) has cheaper same class option simvastatin (10)
+    #Patient A other meds: warfarin, aspirin, lisinopril, ibuprofen
+    #none of those have a listed interaction with simvastatin
+    res = find_alternatives(
+        "atorvastatin",
+        ["warfarin", "aspirin", "lisinopril", "atorvastatin", "ibuprofen"],
+        drug_table, interaction_table, trees["cost"], pair_key)
+    assert "error" not in res
+    names = [a["name"] for a in res["alternatives"]]
+    assert names == ["simvastatin"], names
+    assert res["alternatives"][0]["cost"] == 10
+    assert res["alternatives"][0]["savings"] == 5
+    assert res["checked"] == 1
+
+# 14. cheaper alternatives: no cheaper same class drug
+def test_alternatives_none_cheaper():
+    #aspirin (antiplatelet, 4) is already the cheaper one in its class
+    #clopidogrel costs 16, so it should not be suggested
+    res = find_alternatives(
+        "aspirin",
+        ["aspirin", "metformin"],
+        drug_table, interaction_table, trees["cost"], pair_key)
+    assert res["alternatives"] == []
+    assert res["checked"] == 0
+
+# 15. cheaper alternatives: the cheaper option interacts with another med
+def test_alternatives_all_interact():
+    #simvastatin is cheaper than atorvastatin, but it has a major interaction with clarithromycin
+    res = find_alternatives(
+        "atorvastatin",
+        ["atorvastatin", "clarithromycin"],
+        drug_table, interaction_table, trees["cost"], pair_key)
+    assert res["checked"] == 1
+    assert res["alternatives"] == []
+
 if __name__ == "__main__":
     run_test("2-SUM: tiny list with exactly 2 correct pairs", test_twosum_two_pairs)
     run_test("2-SUM: target with no matching pairs", test_twosum_no_pairs)
@@ -256,5 +295,8 @@ if __name__ == "__main__":
     run_test("BST: delete (leaf, one child, two children)", test_bst_delete)
     run_test("BST: rotate_left and rotate_right maintain in-order sorted order", test_bst_rotations)
     run_test("Interaction check: pair symmetry (a,b vs b,a)", test_interaction_symmetry)
+    run_test("Cheaper alternatives: safe lower cost same class option is found", test_alternatives_found)
+    run_test("Cheaper alternatives: no cheaper same class drug", test_alternatives_none_cheaper)
+    run_test("Cheaper alternatives: cheaper option interacts with another med", test_alternatives_all_interact)
 
     print(f"\n{passed} of {total} passed")

@@ -5,6 +5,7 @@ from flask import Flask, jsonify, request, render_template
 import bst
 from hash_table import HashTable
 from data import DRUGS, INTERACTIONS, PATIENTS
+from alternatives import find_alternatives
 
 app = Flask(__name__)
 
@@ -212,6 +213,22 @@ def api_delete_drug(name):
     for by in trees:
         trees[by] = bst.delete(trees[by], tree_key(drug, by))
     return jsonify({"deleted": name})
+
+
+@app.route("/api/alternatives", methods=["POST"])
+def api_alternatives():
+    #cheaper same class drugs that do not interact with the other meds
+    body = request.json or {}
+    target = str(body.get("drug", "")).strip()
+    if not target:
+        return jsonify({"error": "pick a drug to replace"}), 400
+    meds = body.get("meds", [])
+    if not isinstance(meds, list):
+        return jsonify({"error": "meds must be a list of drug names"}), 400
+    result = find_alternatives(target, meds, drug_table, interaction_table, trees["cost"], pair_key)
+    if result.get("error"):
+        return jsonify(result), 404
+    return jsonify(result)
 
 
 @app.route("/api/benchmark")
