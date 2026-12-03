@@ -95,19 +95,17 @@
   </section>
 
   <section id="pairs">
-    <h2>Find two drugs that add up to a target</h2>
-    <p class="hint">Uses hash-based 2-SUM. Leave the chips empty to search every drug, or pick a smaller set.</p>
+    <h2>Find two drugs that add up to a target monthly cost</h2>
+    <p class="hint">Uses hash-based 2-SUM on monthly cost ($). Leave the chips empty to search every drug, or pick a smaller set.</p>
     <details class="how-box">
       <summary>How it works</summary>
-      <p><strong>Input:</strong> Drug list, chosen field (cost/dose), target sum, and safety filter.</p>
-      <p><strong>Output:</strong> Unique pairs of drugs whose values sum to the target.</p>
-      <p><strong>Algorithm:</strong> 2-SUM with a hash table. Hashes each drug by its value, then for each drug checks if <code>target - value</code> exists in the table.</p>
+      <p><strong>Input:</strong> Drug list, target monthly cost ($), and safety filter.</p>
+      <p><strong>Output:</strong> Unique pairs of drugs whose monthly costs sum to the target.</p>
+      <p><strong>Algorithm:</strong> 2-SUM with a hash table. Hashes each drug by its monthly cost, then for each drug checks if <code>target - cost</code> exists in the table.</p>
       <p><strong>Time complexity:</strong> 2-SUM with a hash table: <em>O(n)</em> expected, vs <em>O(n<sup>2</sup>)</em> brute force.</p>
     </details>
     <div class="row">
-      <div><label for="field">Add up</label>
-        <select id="field"><option value="cost">monthly cost ($)</option><option value="dose">daily dose (mg)</option></select></div>
-      <div><label for="target">Target <span class="hint" id="sumHint" style="display:inline; margin-left:4px;"></span></label>
+      <div><label for="target">Target monthly cost ($) <span class="hint" id="sumHint" style="display:inline; margin-left:4px;"></span></label>
         <input id="target" type="number" value="25" style="width:110px"></div>
       <div><label><input type="checkbox" id="safe" checked> hide major interactions</label></div>
       <button class="go" id="runPairs">Find pairs</button>
@@ -220,16 +218,15 @@ function drawChips(box, sel) {
 }
 
 function updateSumHint() {
-  const field = $("field").value;
   const activeDrugs = pairSel.size > 0 ? allDrugs.filter(d => pairSel.has(d.name)) : allDrugs;
   if (activeDrugs.length < 2) {
     $("sumHint").textContent = "(need at least 2 drugs)";
     return;
   }
-  const vals = activeDrugs.map(d => d[field]).sort((a, b) => a - b);
+  const vals = activeDrugs.map(d => d.cost).sort((a, b) => a - b);
   const minSum = vals[0] + vals[1];
   const maxSum = vals[vals.length - 1] + vals[vals.length - 2];
-  $("sumHint").textContent = `(possible sums: ${minSum} - ${maxSum})`;
+  $("sumHint").textContent = `(possible sums: $${minSum} - $${maxSum})`;
 }
 
 async function loadDrugs() {
@@ -264,7 +261,6 @@ async function init() {
   await loadDrugs();
   $("patient").onchange();
   $("altPatient").onchange();
-  $("field").onchange = updateSumHint;
 }
 
 $("runCheck").onclick = async () => {
@@ -282,7 +278,7 @@ $("runCheck").onclick = async () => {
 
 $("runPairs").onclick = async () => {
   const targetVal = $("target").value.trim();
-  const r = await post("/api/twosum", {meds: [...pairSel], field: $("field").value,
+  const r = await post("/api/twosum", {meds: [...pairSel],
     target: targetVal, safe_only: $("safe").checked});
   if (r.error) {
     $("pairOut").innerHTML = `<div class="item major"><span class="sev major">Error:</span> ${esc(r.error)}</div>`;

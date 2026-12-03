@@ -1,7 +1,7 @@
 # unit tests for core algorithms: 2-sum, hash table, bst, and interactions
 # run with: python tests.py
 
-from app import two_sum, check_meds, pair_key, drug_table, interaction_table, trees
+from app import app, two_sum, check_meds, pair_key, drug_table, interaction_table, trees
 from alternatives import find_alternatives
 from hash_table import HashTable
 import bst
@@ -72,6 +72,41 @@ def test_twosum_duplicate_costs():
 
     pairs_20 = sorted([tuple(sorted(p)) for p in two_sum(drugs, "cost", 20)])
     assert pairs_20 == [("aspirin", "lisinopril")]
+
+
+# 3b. /api/twosum endpoint strictly matches monthly cost
+def test_api_twosum_cost_only():
+    client = app.test_client()
+    # aspirin ($4, 81mg), ibuprofen ($6, 400mg), metformin ($12, 1000mg), fluoxetine ($12, 20mg)
+    meds = ["aspirin", "ibuprofen", "metformin", "fluoxetine"]
+
+    # monthly cost match: 4 + 6 = 10
+    res = client.post("/api/twosum", json={"meds": meds, "target": 10})
+    assert res.status_code == 200
+    pairs = [tuple(sorted((p["a"], p["b"]))) for p in res.get_json()["pairs"]]
+    assert pairs == [("aspirin", "ibuprofen")]
+
+    # duplicate monthly cost match: 12 + 12 = 24
+    res_dup = client.post("/api/twosum", json={"meds": meds, "target": 24})
+    assert res_dup.status_code == 200
+    pairs_dup = [tuple(sorted((p["a"], p["b"]))) for p in res_dup.get_json()["pairs"]]
+    assert pairs_dup == [("fluoxetine", "metformin")]
+
+    # no match
+    res_none = client.post("/api/twosum", json={"meds": meds, "target": 99})
+    assert res_none.status_code == 200
+    assert res_none.get_json()["pairs"] == []
+
+    # extra field="dose" param is ignored: dose sum 81 + 400 = 481 should not match
+    res_dose = client.post("/api/twosum", json={"meds": meds, "field": "dose", "target": 481})
+    assert res_dose.status_code == 200
+    assert res_dose.get_json()["pairs"] == []
+
+    # extra field="dose" param still falls back to monthly cost for target=10
+    res_fallback = client.post("/api/twosum", json={"meds": meds, "field": "dose", "target": 10})
+    assert res_fallback.status_code == 200
+    pairs_fb = [tuple(sorted((p["a"], p["b"]))) for p in res_fallback.get_json()["pairs"]]
+    assert pairs_fb == [("aspirin", "ibuprofen")]
 
 
 # 4. Hash table: chaining
@@ -286,6 +321,7 @@ if __name__ == "__main__":
     run_test("2-SUM: tiny list with exactly 2 correct pairs", test_twosum_two_pairs)
     run_test("2-SUM: target with no matching pairs", test_twosum_no_pairs)
     run_test("2-SUM: duplicate cost values pair correctly", test_twosum_duplicate_costs)
+    run_test("2-SUM API: matches monthly cost only and ignores dose field", test_api_twosum_cost_only)
     run_test("Hash table: separate chaining collisions, get, update, missing, remove", test_hash_table_chaining)
     run_test("Hash table: linear probing collisions, get, update, missing", test_hash_table_linear)
     run_test("Hash table: double hashing collisions, get, update, missing", test_hash_table_double)

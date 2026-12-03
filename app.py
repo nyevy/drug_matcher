@@ -127,8 +127,8 @@ def api_check():
 
 @app.route("/api/twosum", methods=["POST"])
 def api_twosum():
-    body = request.json or {}
-    field = body.get("field", "cost")
+    body = request.get_json(silent=True) or {}
+    # pair matching only uses monthly cost (ignore any extra field param)
     raw_target = body.get("target")
     if raw_target is None or str(raw_target).strip() == "":
         return jsonify({"error": "Target sum cannot be empty"}), 400
@@ -139,7 +139,7 @@ def api_twosum():
 
     names = body.get("meds") or drug_table.keys()
     drugs = [drug_table.get(n) for n in names if drug_table.get(n)]
-    pairs, steps = two_sum(drugs, field, target, record_steps=True)
+    pairs, steps = two_sum(drugs, "cost", target, record_steps=True)
     results = []
     for a, b in pairs:
         hit = interaction_table.get(pair_key(a, b))
